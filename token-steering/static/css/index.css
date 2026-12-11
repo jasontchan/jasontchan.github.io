@@ -34,12 +34,6 @@ body {
   font-family: 'Google Sans', sans-serif;
 }
 
-.publication-venue {
-  color: #555;
-  width: fit-content;
-  font-weight: bold;
-}
-
 .publication-authors a {
   color: hsl(204, 86%, 53%) !important;
 }
@@ -223,4 +217,13 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   display: block;
+}
+
+.publication-venue {
+  font-family: "Google Sans", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #3498db;
+  text-align: center;
+  margin-bottom: 1.25rem;
 }
