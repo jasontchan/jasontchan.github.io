@@ -1,0 +1,677 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="description"
+      content="LTTT: Lightweight Test-Time Training for Efficient In-context Imitation — integrating RoboTTT fast-weight memory into SmolVLA so a robot can imitate a single teleoperated demonstration without updating its slow weights."
+    />
+    <meta
+      name="keywords"
+      content="LTTT, Test-Time Training, RoboTTT, SmolVLA, VLA, Vision-Language-Action, In-context Imitation, Fast Weights, SO-101, Robot Learning"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      LTTT: Lightweight Test-Time Training for Efficient In-context Imitation
+    </title>
+
+    <link
+      href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="./static/css/bulma.min.css" />
+    <link rel="stylesheet" href="./static/css/bulma-carousel.min.css" />
+    <link rel="stylesheet" href="./static/css/bulma-slider.min.css" />
+    <link rel="stylesheet" href="./static/css/fontawesome.all.min.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css"
+    />
+    <link rel="stylesheet" href="./static/css/index.css" />
+    <link rel="icon" href="./static/images/favicon.svg" />
+
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+    <script defer src="./static/js/fontawesome.all.min.js"></script>
+    <script src="./static/js/bulma-carousel.min.js"></script>
+    <script src="./static/js/bulma-slider.min.js"></script>
+    <script src="./static/js/index.js"></script>
+  </head>
+  <body>
+    <!-- ─── Navbar ─── -->
+    <nav class="navbar" role="navigation" aria-label="main navigation">
+      <div class="navbar-brand">
+        <a
+          role="button"
+          class="navbar-burger"
+          aria-label="menu"
+          aria-expanded="false"
+        >
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+        </a>
+      </div>
+      <div class="navbar-menu">
+        <div class="navbar-start" style="flex-grow: 1; justify-content: center">
+          <a class="navbar-item" href="../">
+            <span class="icon"><i class="fas fa-home"></i></span>
+          </a>
+          <div class="navbar-item has-dropdown is-hoverable">
+            <a class="navbar-link">More Research</a>
+            <div class="navbar-dropdown">
+              <a class="navbar-item" href="../token-steering/"
+                >Token Steering (CoRL 2026)</a
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- ─── Hero ─── -->
+    <section class="hero">
+      <div class="hero-body">
+        <div class="container is-max-desktop">
+          <div class="columns is-centered">
+            <div class="column has-text-centered">
+              <h1 class="title is-1 publication-title">
+                LTTT: Lightweight Test-Time Training<br />
+                for Efficient In-context Imitation
+              </h1>
+
+              <div
+                class="is-size-5 publication-authors"
+                style="margin-bottom: 0.4rem"
+              >
+                <span class="author-block">Jason Chan,&nbsp;</span>
+                <span class="author-block">Krishna Khatod,&nbsp;</span>
+                <span class="author-block">Zaixi Chen</span>
+              </div>
+
+              <div
+                class="is-size-6 publication-authors"
+                style="margin-bottom: 0.75rem; color: #555"
+              >
+                <span class="author-block">New York University</span>
+              </div>
+
+              <!-- Feature tags -->
+              <div class="feature-tags">
+                <div class="feature-tag">
+                  <span class="tag-label">Lightweight VLA</span>
+                  SmolVLA + RoboTTT
+                </div>
+                <div class="feature-tag">
+                  <span class="tag-label">One demonstration</span>
+                  Teleop as the prompt
+                </div>
+                <div class="feature-tag">
+                  <span class="tag-label">Fast-weight memory</span>
+                  No slow-weight updates
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Teaser ─── -->
+    <section class="hero teaser">
+      <div class="container is-max-desktop">
+        <div class="hero-body">
+          <div class="columns is-vcentered">
+            <div class="column">
+              <p class="video-compare-label nots">
+                Context: one teleoperated demonstration
+              </p>
+              <div class="video-wrapper">
+                <video autoplay muted loop playsinline>
+                  <source src="./static/videos/context.mp4" type="video/mp4" />
+                </video>
+              </div>
+            </div>
+            <div class="column">
+              <p class="video-compare-label ts">
+                Rollout: the robot imitates the demonstrated order (with
+                intelligent error recovery!)
+              </p>
+              <div class="video-wrapper">
+                <video autoplay muted loop playsinline>
+                  <source src="./static/videos/rollout.mp4" type="video/mp4" />
+                </video>
+              </div>
+            </div>
+      </div>
+    </section>
+
+    <!-- ─── Abstract ─── -->
+    <section class="section">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered has-text-centered">
+          <div class="column is-four-fifths">
+            <h2 class="title is-3">Abstract</h2>
+            <div class="content has-text-justified">
+              <p>
+                Language is a natural interface for instructing robots, but it
+                is also brittle and imprecise: long, multi-step instructions are
+                cumbersome to write, and conventional vision-language-action
+                (VLA) policies have no persistent, task-specific memory across
+                policy calls. Showing a robot what to do is often far easier
+                than telling it.
+              </p>
+              <p>
+                We present LTTT, which integrates
+                the test-time training (TTT) fast-weight layers of RoboTTT into
+                SmolVLA, a lightweight VLA, to enable
+                in-context imitation. A human first teleoperates a
+                single demonstration; as it streams through the policy, the TTT
+                layers take one gradient step per token, encoding the
+                demonstration into adaptive fast weights while the action loss
+                is masked. During rollout, the robot performs the implied task
+                conditioned on this short-term memory. Its slow, pretrained
+                parameters are never updated at deployment.
+              </p>
+              <p>
+                We deploy LTTT on an SO-101
+                manipulator in a three-block, order-sensitive pick-and-place
+                task. Given only a generic instruction, LTTT reproduces the
+                demonstrated color order in 33.3% of trials,
+                versus 0% for vanilla SmolVLA, while retaining
+                83.3% physical completion and adding only
+                ~70&nbsp;ms of inference latency per action
+                chunk.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Method ─── -->
+    <section class="section">
+      <div class="container is-max-desktop">
+        <h2 class="title is-3 has-text-centered">How LTTT Works</h2>
+
+        <div class="columns is-centered">
+          <div class="column is-four-fifths">
+            <div class="content has-text-justified">
+              <p>
+                LTTT augments SmolVLA with TTT
+                layers whose weights act as a hidden state that is
+                learned on the fly. Within a single timestep, visual, language,
+                and register tokens attend to one another as usual. Across
+                timesteps, these tokens are concatenated along the time axis and
+                passed through the TTT layer, which takes a single
+                gradient-descent step on a self-supervised loss
+                l(W;&nbsp;x<sub>t</sub>) for each incoming token before
+                producing its output. The result is memory that persists across
+                policy calls while the pretrained slow weights stay frozen.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="columns is-centered">
+          <div class="column is-four-fifths">
+            <img
+              src="./static/images/ttt_layer.png"
+              class="figure-embed"
+              alt="TTT layer: each token triggers a gradient step that updates the fast weights"
+            />
+            <p class="figure-caption">
+              <strong>Figure 1.</strong> A TTT layer. Each token x<sub>t</sub>
+              triggers one gradient step that updates the fast weights
+              (W<sub>2</sub> -> W<sub>3</sub>); the token is then passed through
+              the updated layer. TTT operates across timesteps, while
+              standard attention operates within a timestep.
+            </p>
+          </div>
+        </div>
+
+        <div class="columns is-centered" style="margin-top: 2rem">
+          <div class="column">
+            <img
+              src="./static/images/in-context-imitation.jpg"
+              class="figure-embed"
+              alt="In-context imitation: human teleoperation demo followed by robot actions"
+            />
+            <p class="figure-caption">
+              <strong>Figure 2.</strong> In-context imitation. During the
+              context phase a human teleoperates an expert
+              demonstration: fast weights are updated, but the flow-matching
+              action loss is masked. During the rollout phase the robot
+              acts; fast weights continue to update and the flow-matching loss
+              is applied.
+            </p>
+          </div>
+        </div>
+
+        <div class="columns is-centered" style="margin-top: 2rem">
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Step 1</div>
+              <div class="finding-title">Demonstrate once</div>
+              <p class="is-size-6">
+                An operator teleoperates a single trajectory with a leader arm.
+                This demonstration is the prompt and no task-specific language is
+                needed.
+              </p>
+            </div>
+          </div>
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Step 2</div>
+              <div class="finding-title">Write it to fast weights</div>
+              <p class="is-size-6">
+                As the demo streams through SmolVLA, TTT layers take one
+                gradient step per token, encoding short-term task memory. The
+                action loss is masked.
+              </p>
+            </div>
+          </div>
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Step 3</div>
+              <div class="finding-title">Roll out the implied task</div>
+              <p class="is-size-6">
+                The policy generates actions conditioned on its fast-weight
+                memory, continuing to update it even when the scene's initial
+                layout differs from the demo.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-light">
+      <div class="container is-max-desktop">
+        <h2 class="title is-3 has-text-centered">Task &amp; Data</h2>
+
+        <div class="columns is-vcentered mb-6">
+          <div class="column is-two-fifths">
+            <div class="finding-number">The task</div>
+            <div
+              class="finding-title"
+              style="font-size: 1.4rem; margin-bottom: 0.75rem"
+            >
+              Order-sensitive, multi-colored block pick-and-place.
+            </div>
+            <div class="content has-text-justified">
+              <p>
+                Three blocks (red, yellow, and green) must be placed in a bin
+                in a specific order. The order is conveyed by a video
+                demonstration rather than by language, and the policy must
+                reproduce the demonstrated color ordering even when the blocks
+                start in different positions.
+              </p>
+              <p>
+                For long-horizon, multi-step tasks like this, spelling out the
+                full sequence in language can degrade the resulting actions.
+              </p>
+            </div>
+          </div>
+          <div class="column is-three-fifths">
+            <div class="columns is-mobile is-gapless" style="gap: 6px">
+              <div class="column">
+                <img
+                  src="./static/images/cam-wrist.jpg"
+                  class="figure-embed"
+                  alt="Wrist camera view"
+                />
+              </div>
+              <div class="column">
+                <img
+                  src="./static/images/cam-front.jpg"
+                  class="figure-embed"
+                  alt="Front camera view"
+                />
+              </div>
+            </div>
+            <img
+              src="./static/images/joint-trajectories.jpg"
+              class="figure-embed"
+              style="margin-top: 6px"
+              alt="Joint position actions and observed states over an episode"
+            />
+            <p class="figure-caption">
+              Inputs: wrist and front camera views, proprioception, and
+              language. Bottom: commanded actions (solid) and observed joint
+              states (dashed) for the six SO-101 joints over one episode.
+            </p>
+          </div>
+        </div>
+
+        <div class="columns is-centered">
+          <div class="column is-four-fifths">
+            <div class="content has-text-justified">
+              <p>
+                We collected 108 episodes that permute the
+                three blocks across all initial positions (3! = 6) and all
+                pickup orders (3! = 6), with each combination repeated three
+                times. Every episode is labeled under two language schemes:
+              </p>
+              <ul>
+                <li>
+                  <strong>Specified language:</strong> "Pick up the [color 1]
+                  block and place it in the bin, then pick up the [color 2]
+                  block and place it in the bin, and then pick up the [color 3]
+                  block and place it in the bin."
+                </li>
+                <li>
+                  <strong>Unspecified language:</strong> "Pick up the blocks and
+                  place it in the bin."
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Results ─── -->
+    <section class="section">
+      <div class="container is-max-desktop">
+        <h2 class="title is-3 has-text-centered">Results</h2>
+        <p class="has-text-centered" style="margin-bottom: 2.5rem; color: #555">
+          We compare LTTT against two vanilla SmolVLA baselines, each with a
+          distinct failure mode.
+        </p>
+
+        <!-- Baselines -->
+        <div class="columns is-centered" style="margin-bottom: 3rem">
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Baseline</div>
+              <div class="finding-title">SmolVLA-Speclang</div>
+              <p class="is-size-6">
+                Trained and prompted with the explicit, color-ordered
+                instruction. Follows the order most often, but the long
+                instruction costs dexterity.
+              </p>
+            </div>
+          </div>
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Baseline</div>
+              <div class="finding-title">SmolVLA-Genlang</div>
+              <p class="is-size-6">
+                Prompted with the generic instruction. Manipulates well, but
+                with no information about the order it is doomed to miss the
+                intended sequence.
+              </p>
+            </div>
+          </div>
+          <div class="column is-one-third">
+            <div class="finding-card">
+              <div class="finding-number">Ours</div>
+              <div class="finding-title">SmolVLA + TTT (LTTT)</div>
+              <p class="is-size-6">
+                Generic instruction plus one teleoperated demonstration encoded
+                in fast weights. The order comes from context, not language.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stats table -->
+        <div class="columns is-centered" style="margin-bottom: 3rem">
+          <div class="column is-narrow">
+            <table class="table is-bordered result-table has-text-centered">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Language</th>
+                  <th>Exact Sequence Success</th>
+                  <th>Physical Completion</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>SmolVLA-Speclang</td>
+                  <td>Explicit order</td>
+                  <td>50.0% (6/12)</td>
+                  <td>58.3% (7/12)</td>
+                </tr>
+                <tr>
+                  <td>SmolVLA-Genlang</td>
+                  <td>Generic</td>
+                  <td>0.0% (0/12)</td>
+                  <td>91.7% (11/12)</td>
+                </tr>
+                <tr class="highlight">
+                  <td><span class="tsname">LTTT</span> (SmolVLA + TTT)</td>
+                  <td>Generic + 1 demo</td>
+                  <td>33.3% (4/12)</td>
+                  <td>83.3% (10/12)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="figure-caption">
+              12 trials per model on the SO-101. Uniformly random ordering would
+              give 16.7% exact-sequence success.
+            </p>
+          </div>
+        </div>
+
+        <!-- ── Finding 1 ── -->
+        <div
+          class="columns is-vcentered mb-6"
+          style="border-bottom: 1px solid #eee; padding-bottom: 3rem"
+        >
+          <div class="column is-two-fifths">
+            <div class="finding-number">Finding 01</div>
+            <div
+              class="finding-title"
+              style="font-size: 1.4rem; margin-bottom: 0.75rem"
+            >
+              Context conveys intent that generic language cant
+            </div>
+            <div class="content has-text-justified">
+              <p>
+                With only the generic instruction, vanilla SmolVLA never
+                reproduces the intended order (0/12). Given the
+                same generic instruction plus a single teleoperated
+                demonstration, LTTT matches the demonstrated color sequence in
+                33.3% of trials (about twice the 16.7% random
+                baseline).
+              </p>
+              <p>
+                SmolVLA-Speclang follows the order most often (50%), but it
+                needs the full sequence spelled out in language which is exactly the
+                interface we are trying to avoid.
+              </p>
+            </div>
+          </div>
+          <div class="column is-three-fifths">
+            <img
+              src="./static/images/sequence-following.jpg"
+              class="figure-embed"
+              alt="Exact sequence success rate for each model"
+            />
+            <p class="figure-caption">
+              Semantic sequence following: exact-order success rate. Dashed line
+              = uniform random order (16.7%).
+            </p>
+          </div>
+        </div>
+
+        <!-- ── Finding 2 ── -->
+        <div
+          class="columns is-vcentered mb-6"
+          style="
+            border-bottom: 1px solid #eee;
+            padding-bottom: 3rem;
+            flex-direction: row-reverse;
+          "
+        >
+          <div class="column is-two-fifths">
+            <div class="finding-number">Finding 02</div>
+            <div
+              class="finding-title"
+              style="font-size: 1.4rem; margin-bottom: 0.75rem"
+            >
+              Specifying language costs dexterity but LTTT maintains it
+            </div>
+            <div class="content has-text-justified">
+              <p>
+                Ignoring order, SmolVLA-Speclang physically completes the task
+                in only 58.3% of trials — the long, explicit
+                instruction degrades its grasps. The generic-language models
+                manipulate far more reliably: 91.7% for
+                SmolVLA-Genlang and 83.3% for LTTT.
+              </p>
+              <p>
+                Semantic instruction following and physical
+                manipulation show different failure modes. Moving task
+                information out of the language prompt and into fast-weight
+                context preserves most of the policy's dexterity.
+              </p>
+            </div>
+          </div>
+          <div class="column is-three-fifths">
+            <img
+              src="./static/images/manipulation-success.jpg"
+              class="figure-embed"
+              alt="Physical completion rate independent of order for each model"
+            />
+            <p class="figure-caption">
+              Manipulation success independent of order: physical completion
+              rate.
+            </p>
+          </div>
+        </div>
+
+        <!-- ── Finding 3 ── -->
+        <div class="columns is-vcentered mb-6">
+          <div class="column is-two-fifths">
+            <div class="finding-number">Finding 03</div>
+            <div
+              class="finding-title"
+              style="font-size: 1.4rem; margin-bottom: 0.75rem"
+            >
+              Fast-weight memory adds only about 70&nbsp;ms.
+            </div>
+            <div class="content has-text-justified">
+              <p>
+                Running TTT updates at inference raises model inference time
+                from 298.9&nbsp;ms to 368.8&nbsp;ms per action chunk. End to
+                end, latency grows from 424.4&nbsp;ms to
+                500.7&nbsp;ms.
+              </p>
+              <p>
+                Persistent fast-weight adaptation remains
+                computationally feasible on a lightweight VLA, keeping
+                in-context imitation practical for low-cost hardware.
+              </p>
+            </div>
+          </div>
+          <div class="column is-three-fifths">
+            <img
+              src="./static/images/latency.jpg"
+              class="figure-embed"
+              alt="Policy latency breakdown for vanilla SmolVLA and SmolVLA plus RoboTTT"
+            />
+            <p class="figure-caption">
+              Policy latency breakdown per action chunk: model inference vs.
+              other overhead.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Conclusion ─── -->
+    <section class="section section-light">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered">
+          <div class="column is-four-fifths">
+            <h2 class="title is-3 has-text-centered">Conclusion</h2>
+            <div class="content has-text-justified">
+              <ul>
+                <li>
+                  <strong>Feasibility.</strong> We integrated test-time training
+                  into SmolVLA and deployed the resulting policy on an SO-101
+                  manipulator.
+                </li>
+                <li>
+                  <strong>Contextual conditioning.</strong> TTT achieved 33%
+                  semantic sequence success without explicit task-specific
+                  language, compared to 0% for vanilla context-free SmolVLA.
+                </li>
+                <li>
+                  <strong>Manipulation reliability.</strong> Semantic
+                  instruction following and physical manipulation exhibited
+                  different failure modes; LTTT kept most of the dexterity that
+                  explicit language prompting sacrifices.
+                </li>
+                <li>
+                  <strong>Latency.</strong> RoboTTT-style fast weights add
+                  roughly 70&nbsp;ms of inference latency per action chunk.
+                </li>
+              </ul>
+              <p>
+                <strong>Limitations.</strong> Reliable semantic memory remains
+                an open challenge: LTTT still trails the explicitly prompted
+                baseline on exact ordering, and our evaluation is small (12
+                trials per model). This motivates further work on context
+                encoding, training objectives, and data scaling.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Related Work ─── -->
+    <section class="section">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered">
+          <div class="column is-four-fifths">
+            <h2 class="title is-3">Related Work</h2>
+            <div class="content has-text-justified">
+              <p>
+                <strong>RoboTTT.</strong>
+                LTTT builds on RoboTTT: Context Scaling for Robot Policies
+                (Jiang et al., 2026; NVIDIA GEAR,
+                <a href="https://research.nvidia.com/labs/gear/robottt"
+                  >project page</a
+                >), which uses test-time training layers to scale the context of
+                robot policies and encode demonstrations into fast weights. We
+                study whether the same mechanism transfers to a much smaller
+                VLA.
+              </p>
+              <p>
+                <strong>Lightweight VLAs.</strong>
+                Our base policy is SmolVLA (<a
+                  href="https://arxiv.org/abs/2506.01844"
+                  >Shukor et al., 2025</a
+                >), a compact flow-matching VLA designed for affordable hardware
+                such as the SO-101 arm.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── Footer ─── -->
+    <footer class="footer">
+      <div class="container">
+        <div class="content has-text-centered">
+          <p>
+            Website template adapted from
+            <a href="https://nerfies.github.io">Nerfies</a>, licensed under
+            <a
+              rel="license"
+              href="http://creativecommons.org/licenses/by-sa/4.0/"
+              >CC BY-SA 4.0</a
+            >.
+          </p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
