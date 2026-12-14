@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "LTTT: Lightweight Test-Time Training for Efficient In-context Imitation"
-date: 2026-05-20 21:21:53 +00:00
+date: 2026-12-11 21:21:53 +00:00
 image: /images/lttt-thumbnail.png
 categories: infrastructure
 course: "Robotics"
