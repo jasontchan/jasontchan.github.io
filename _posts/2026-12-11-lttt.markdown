@@ -7,6 +7,7 @@ categories: infrastructure
 course: "Robotics"
 author: "<strong>Jason Chan</strong>"
 code: https://github.com/jasontchan/lttt
+website: https://jasontchan.github.io/lttt
 ---
 
 Collected 108 trajectories of a multi-stage pick-place task consisting of 3 colored blocks for evaluating RoboTTT with a lightweight VLA. Developed a pipeline to integrate fast weights into the intermediate layers of SmolVLA for in-context imitation--prompting via demo video. Trained 2 additional baseline policies to evaluate LTTT's success rate, latency, and failure modes.
