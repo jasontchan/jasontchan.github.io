@@ -215,7 +215,7 @@ function enableDrop(reel, onPhotos) {
   function use(fileList) {
     const files = [...fileList].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
     if (!files.length) return;
-    files.sort((a, b) => a.lastModified - b.lastModified);
+    files.sort((a, b) => b.lastModified - a.lastModified); // newest first, like photos.json
     const list = files.map((f) => ({
       thumb: f,
       full: f,
