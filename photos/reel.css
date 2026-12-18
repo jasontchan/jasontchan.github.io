@@ -1,0 +1,364 @@
+:root {
+  --bg: #faf8f6;
+  --ink: #1f1e1c;
+  --muted: #8d8984;
+  --serif: 'EB Garamond', 'Iowan Old Style', 'Apple Garamond', Garamond, 'Times New Roman', serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--serif);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.reel {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.reel__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.reel.is-hovering .reel__canvas {
+  cursor: pointer;
+}
+
+.reel.is-dragging .reel__canvas {
+  cursor: grabbing;
+}
+
+/* Caption under a pulled-out photo. */
+.reel__caption {
+  --cap: 20px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  padding-top: calc(var(--cap) * 0.55);
+  font-size: var(--cap);
+  line-height: 1.2;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.35em);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    visibility 0s linear 0.2s;
+}
+
+.reel__caption.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 0.55s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    translate 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s;
+}
+
+/* Moving with a card that opens up after its caption appeared, or across to
+   the next photo; same timing as the card (OPEN_DURATION and easeOpen in
+   src/reel.js). */
+.reel__caption.is-visible.is-following {
+  transition:
+    opacity 0.55s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    translate 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s,
+    left 0.8s cubic-bezier(0.45, 0, 0.2, 1),
+    top 0.8s cubic-bezier(0.45, 0, 0.2, 1),
+    width 0.8s cubic-bezier(0.45, 0, 0.2, 1);
+}
+
+/* Following a finger: no lag (wins over the rules above). */
+.reel__caption.is-visible.is-swiping {
+  transition: none;
+}
+
+.reel__title {
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Previous / next arrows and Exit, at the right of the caption row. */
+.reel__controls {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  font-size: 0.82em;
+}
+
+.reel__step,
+.reel__exit {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+/* Hairline arrows sitting on the x-height, like the text beside them. A
+   bigger invisible hit area keeps them easy to tap. */
+.reel__step {
+  position: relative;
+  display: block;
+  width: 1.3em;
+  height: 0.5em;
+  padding: 0;
+  margin-left: 0.7em;
+}
+
+.reel__step svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reel__step path {
+  vector-effect: non-scaling-stroke;
+}
+
+.reel__step::after {
+  content: '';
+  position: absolute;
+  inset: -1.1em -0.35em;
+}
+
+.reel__step:active svg {
+  transform: translateX(calc(var(--step, 1) * 0.12em));
+}
+
+.reel__step[data-step='-1'] {
+  --step: -1;
+}
+
+.reel__caption.is-single .reel__step {
+  display: none;
+}
+
+.reel__exit {
+  padding: 0.25em 0 0.25em 1.1em;
+  margin: -0.25em 0;
+}
+
+.reel__step:hover,
+.reel__step:focus-visible,
+.reel__exit:hover,
+.reel__exit:focus-visible {
+  color: var(--ink);
+}
+
+.reel__step:focus-visible,
+.reel__exit:focus-visible,
+.reel__meta :focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Quiet page furniture, bottom-left. */
+.reel__meta {
+  position: absolute;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35em 0.5em;
+  max-width: calc(100% - 56px);
+  font-size: 15px;
+  color: var(--muted);
+  transition: opacity 0.4s ease;
+}
+
+.reel__meta.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reel__home {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.reel__home:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.reel__name {
+  margin: 0;
+  font: inherit;
+  color: var(--ink);
+}
+
+.reel__hint,
+.reel__note {
+  margin-left: 0.9em;
+  font-style: italic;
+  transition: opacity 0.6s ease;
+}
+
+.reel__hint.is-gone {
+  opacity: 0;
+}
+
+.reel__add {
+  margin-left: 0.9em;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+
+/* Keyboard / screen-reader index of every photo: invisible until one of its
+   buttons has keyboard focus, then just that one shows, top-left. */
+.reel__index {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reel__index button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.reel__index button:focus-visible {
+  left: max(28px, env(safe-area-inset-left));
+  top: 24px;
+  width: auto;
+  height: auto;
+  padding: 0.2em 0.6em;
+  overflow: visible;
+  clip-path: none;
+  outline: none;
+}
+
+.reel__drop {
+  position: absolute;
+  inset: 14px;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--muted);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  font-size: 22px;
+  font-style: italic;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.reel__drop[hidden] {
+  display: none;
+}
+
+/* No WebGL: a plain grid. */
+.reel.is-fallback {
+  overflow-y: auto;
+  touch-action: auto;
+}
+
+.reel.is-fallback .reel__canvas,
+.reel.is-fallback .reel__caption {
+  display: none;
+}
+
+.reel__fallback {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 24px;
+  padding: 40px 28px 96px;
+}
+
+.reel__fallback img {
+  width: 100%;
+  aspect-ratio: 88 / 107;
+  object-fit: cover;
+  object-position: center 30%;
+  background: #f2f1ec;
+  padding: 5% 5% 25%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.06);
+}
+
+.reel__noscript {
+  position: fixed;
+  inset: auto 0 45% 0;
+  text-align: center;
+  font-family: var(--serif);
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .reel__meta {
+    left: 20px;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    font-size: 14px;
+  }
+
+  .reel__hint {
+    display: none;
+  }
+}
