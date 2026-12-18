@@ -184,6 +184,26 @@ body {
   margin: -0.25em 0;
 }
 
+/* The ribbon shows through behind an open photo (on phones the card sits in
+   the middle of it), so the caption row wears a close halo of page colour:
+   invisible over the page, it keeps the words and arrows readable where a
+   photo passes behind them. */
+.reel__title,
+.reel__exit {
+  text-shadow:
+    0 0 1px var(--bg),
+    0 0 2px var(--bg),
+    0 0 4px var(--bg),
+    0 0 7px var(--bg),
+    0 0 12px var(--bg),
+    0 0 12px var(--bg);
+}
+
+.reel__step svg {
+  filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 4px var(--bg))
+    drop-shadow(0 0 7px var(--bg));
+}
+
 .reel__step:hover,
 .reel__step:focus-visible,
 .reel__exit:hover,

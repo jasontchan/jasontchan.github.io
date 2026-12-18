@@ -393,17 +393,6 @@ export class PhotoReel {
     const back = new THREE.MeshStandardMaterial({ map: tex(backCanvas(512)), roughness: 0.5 });
     this.frameMaterials = [edge, front, back];
 
-    // On tall screens the pulled-out card covers the ribbon, so a veil of
-    // paper colour slides in behind it to keep it and its caption clear.
-    this.veil = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0xfaf8f6, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
-    );
-    this.veil.visible = false;
-    this.veil.renderOrder = 1;
-    this.veilAmount = 0;
-    scene.add(this.veil);
-
     this.setLayout(layoutFor(BASE_ASPECT));
   }
 
@@ -858,13 +847,10 @@ export class PhotoReel {
   /** Where pulled-out cards go, for this screen size. */
   #layoutFocus() {
     this.focusBoxes.clear();
-    const sq = (this.focusSquare = this.#computeBox(1, null));
-    const aspect = this.width / this.height;
-    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const vd = sq.depth + 0.4;
-    this.veil.position.set(0, 0, -vd);
-    this.veil.scale.set(2.2 * vd * tanV * aspect, 2.2 * vd * tanV, 1);
-    this.veilMax = 0.86 * portraitness(aspect);
+    this.focusSquare = this.#computeBox(1, null);
+    // On tall screens (phones) the pulled-out card covers most of the
+    // ribbon, so a tap beside it closes it rather than opening another.
+    this.tapCloses = portraitness(this.width / this.height) > 0.35;
     if (this.captionShown && this.focused) {
       this.captionBox = this.#captionTarget(this.focused);
       this.onFocusChange(this.focused.res.photo, this.captionBox);
@@ -1127,8 +1113,7 @@ export class PhotoReel {
     }
     this.#setPointer(e);
     const hit = this.#pick();
-    const veiled = this.focused && this.veilMax > 0.3;
-    if (hit && hit !== this.focused && !veiled) this.open(hit);
+    if (hit && hit !== this.focused && !(this.focused && this.tapCloses)) this.open(hit);
     else if (hit !== this.focused && this.focused) this.close();
   }
 
@@ -1214,10 +1199,10 @@ export class PhotoReel {
 
   /**
    * Draws, once, what opening a photo first shows: a shaped frame (not one
-   * of the instanced deck's) with its shadow, and the veil. Their shaders are
-   * compiled now, while the page loads, instead of stalling the frame a
-   * photo first opens on (by up to ~70 ms in Safari). Nothing shows: the
-   * frame is shrunk to nothing and the veil is clear. (After a normal
+   * of the instanced deck's) with its shadow. Its shaders are compiled now,
+   * while the page loads, instead of stalling the frame a photo first opens
+   * on (by up to ~70 ms in Safari). Nothing shows: the frame is shrunk to
+   * nothing. (After a normal
    * render: three.js's shadow pass sees the lights only from the second
    * render on, so a first-render warm-up would compile the wrong shaders.)
    */
@@ -1227,10 +1212,7 @@ export class PhotoReel {
     if (!card) return;
     const s = this.#acquireShape(card);
     s.group.scale.setScalar(1e-6);
-    const veil = this.veil.visible;
-    this.veil.visible = true;
     this.renderer.render(this.scene, this.camera);
-    this.veil.visible = veil;
     this.#releaseShape(card);
   }
 
@@ -1287,10 +1269,6 @@ export class PhotoReel {
     if (this.reportedSwipe !== 0 && !(this.focused?.swipeHeld > performance.now())) this.#reportSwipe(0, false);
 
     // Veil behind a pulled-out card (tall screens only).
-    const veilTarget = this.focused && this.focused.p > 0.15 ? this.veilMax : 0;
-    this.veilAmount = damp(this.veilAmount, veilTarget, veilTarget ? 5 : 7, dt);
-    this.veil.material.opacity = this.veilAmount;
-    this.veil.visible = this.veilAmount > 0.003;
 
     // Develop photos as their pixels arrive.
     for (const r of this.resources) {
