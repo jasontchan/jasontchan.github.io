@@ -972,8 +972,8 @@ export class PhotoReel {
     }
     // Scrolling down (or swiping up on a trackpad) moves the cards near the
     // front up the screen, as a page would: the ribbon runs backwards.
-    // Sideways, the top strand moves with the fingers.
-    const d = Math.abs(dx) > Math.abs(dy) ? dx : -dy;
+    // Sideways, swiping left runs it the same way as swiping up.
+    const d = Math.abs(dx) > Math.abs(dy) ? -dx : -dy;
     this.scrollTarget += clamp(d, -240, 240) * WHEEL_GAIN;
     this.#wake();
   }
@@ -1076,9 +1076,9 @@ export class PhotoReel {
       }
     } else if (d.moved && !d.tilt) {
       // The ribbon moves with the finger: up drags the front cards up, and
-      // left drags the top strand left.
+      // left runs it the same way as up (as a trackpad swipe does).
       const gain = 6.5 / Math.min(this.width, this.height);
-      const delta = (Math.abs(dx) > Math.abs(dy) ? -dx : dy) * gain;
+      const delta = (Math.abs(dx) > Math.abs(dy) ? dx : dy) * gain;
       this.scrollTarget += delta;
       this.scroll += delta * 0.6; // follow the finger closely
       const now = performance.now();
