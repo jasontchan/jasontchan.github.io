@@ -1,5 +1,5 @@
 import { PhotoReel } from './reel.js';
-import { samplePhotos } from './textures.js';
+import { samplePhotos, setDecodeMode } from './textures.js';
 
 const root = document.querySelector('[data-reel]');
 const canvas = root.querySelector('.reel__canvas');
@@ -15,6 +15,19 @@ const local = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\]
 const editable = local || params.has('edit');
 // Locally, ?manifest=path/to/photos.json previews another set.
 const manifestUrl = (local && params.get('manifest')) || root.dataset.manifest || 'photos/photos.json';
+
+// Locally, ?bench&dpr=1&aa=0&shadows=0 tries the reel with cheaper rendering
+// (and &decode=img|pixels to pick how photos decode); see
+// src/bench.js.
+function benchQuality() {
+  if (!local || !params.has('bench')) return {};
+  if (params.has('decode')) setDecodeMode(params.get('decode'));
+  const q = {};
+  if (params.has('dpr')) q.maxPixelRatio = Number(params.get('dpr')) || 1;
+  if (params.has('aa')) q.antialias = params.get('aa') !== '0';
+  if (params.has('shadows')) q.shadows = params.get('shadows') !== '0';
+  return q;
+}
 
 function hasWebGL() {
   try {
@@ -104,6 +117,7 @@ async function main() {
   const reel = new PhotoReel({
     container: root,
     canvas,
+    quality: benchQuality(),
     onFocusChange(photo, layout, { animate = false, step = 0 } = {}) {
       if (!photo) {
         caption.classList.remove('is-visible');
@@ -156,6 +170,7 @@ async function main() {
   }
   caption.classList.toggle('is-single', photos.length < 2);
   if (local) window.reel = reel; // handy in the console while developing
+  if (local && params.has('bench')) import('./bench.js').then((m) => m.runBench(reel));
 
   // Hide the hint once someone has found their way around.
   const hint = root.querySelector('.reel__hint');

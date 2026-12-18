@@ -57,12 +57,26 @@ const UNDEVELOPED = new THREE.Color('#25241f');
 const SMALL_SCREEN = Math.min(screen.width, screen.height) < 700;
 const THUMB_SIZE = SMALL_SCREEN ? 384 : 512;
 const FULL_SIZE = SMALL_SCREEN ? 1600 : 2048; // long side of a whole photo
+// Thumbnails are uploaded to the GPU a few per frame, within this budget (ms).
+const UPLOAD_BUDGET = 2;
+
+/**
+ * Frees a texture's raw pixels once they are on the GPU: nothing uploads them
+ * again, and 292 thumbnails' worth would hold ~300 MB.
+ */
+function release(tex) {
+  const im = tex.image;
+  if (im?.data) tex.image = { width: im.width, height: im.height, data: null };
+}
 const FULL_CACHE = SMALL_SCREEN ? 4 : 6; // the open photo, both neighbours, one on its way home
 // Full view: a swipe past this fraction of the card's width (or a flick)
 // moves to the next photo; a trackpad swipe needs this many pixels.
 const SWIPE_COMMIT = 0.22;
 const SWIPE_FLICK = 0.45; // px per ms
 const WHEEL_SWIPE = 70;
+// Which way → (and swiping left) goes through photos.json: -1 = to the photo
+// before it, the newer one, since the list is newest first.
+const ARROW_ORDER = -1;
 
 const BASE_VFOV = 50;
 const BASE_ASPECT = 16 / 9;
@@ -267,9 +281,11 @@ function setPhotoRect(geo, w, h, u0, v0, u1, v1) {
 }
 
 export class PhotoReel {
-  constructor({ container, canvas, onFocusChange = () => {}, onHover = () => {}, onSwipe = () => {} }) {
+  constructor({ container, canvas, onFocusChange = () => {}, onHover = () => {}, onSwipe = () => {}, quality = {} }) {
     this.container = container;
     this.canvas = canvas;
+    // Rendering cost knobs (the benchmark's ?dpr= / ?aa= / ?shadows= use them).
+    this.quality = { antialias: true, maxPixelRatio: 2, shadows: true, ...quality };
     this.onFocusChange = onFocusChange;
     this.onHover = onHover;
     // (px, held): how far the open card is being pushed sideways, so the
@@ -282,6 +298,7 @@ export class PhotoReel {
     this.cards = [];
     this.resources = [];
     this.fullCache = [];
+    this.uploads = []; // resources whose thumbnail is waiting to go to the GPU
     this.scroll = 0;
     this.scrollTarget = 0;
     this.introT = 0;
@@ -319,7 +336,7 @@ export class PhotoReel {
   #initRenderer() {
     const r = (this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: this.quality.antialias,
       alpha: true,
       powerPreference: 'high-performance',
     }));
@@ -327,7 +344,7 @@ export class PhotoReel {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1;
-    r.shadowMap.enabled = true;
+    r.shadowMap.enabled = this.quality.shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = r.capabilities.getMaxAnisotropy();
   }
@@ -458,6 +475,7 @@ export class PhotoReel {
       r.fullTex?.dispose();
     }
     this.fullCache = [];
+    this.uploads = [];
     this.resources = photos.map((photo, i) => ({
       index: i,
       photo,
@@ -526,6 +544,7 @@ export class PhotoReel {
     frames.frustumCulled = false;
     frames.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e3);
     this.scene.add(frames);
+    this.needsWarmUp = true;
 
     for (let j = 0; j < K; j++) {
       const res = this.resources[j % N];
@@ -591,12 +610,15 @@ export class PhotoReel {
       while (next < order.length && token === this.loadToken) {
         const res = order[next++];
         try {
-          const { image, width, height } = await loadSquare(res.photo.thumb, THUMB_SIZE, res.photo.focus);
+          const { image, width, height, flipY } = await loadSquare(res.photo.thumb, THUMB_SIZE, res.photo.focus);
           if (token !== this.loadToken) return;
           // A thumb that is the whole photo (a dropped file) gives its shape.
           const whole = !res.photo.full || res.photo.full === res.photo.thumb;
           if (whole && !res.aspect) res.aspect = width / height;
-          res.thumbTex = this.#texture(image);
+          res.thumbTex = this.#texture(image, flipY);
+          // Raw pixels upload quickly: queue them now (see #tick), rather
+          // than leaving it for the frame the card first scrolls into view.
+          if (!flipY) this.uploads.push(res);
           if (!res.fullTex) res.material.map = res.thumbTex;
           res.material.needsUpdate = true;
           res.develop = 0;
@@ -610,8 +632,18 @@ export class PhotoReel {
     startIntro();
   }
 
-  #texture(img) {
-    const t = new THREE.Texture(img);
+  /**
+   * `img`: an image or canvas, or raw pixels { data, width, height }.
+   * `flipY` false: top row first, so flipped in the UVs instead.
+   */
+  #texture(img, flipY = true) {
+    const t = img.data ? new THREE.DataTexture(img.data, img.width, img.height) : new THREE.Texture(img);
+    t.magFilter = THREE.LinearFilter;
+    t.flipY = flipY;
+    if (!flipY) {
+      t.offset.set(0, 1);
+      t.repeat.set(1, -1);
+    }
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = this.maxAniso;
     t.generateMipmaps = true;
@@ -625,19 +657,25 @@ export class PhotoReel {
     if (res.fullTex || res.fullPromise) return;
     const src = res.photo.full || res.photo.thumb;
     res.fullPromise = loadImage(src, Math.min(FULL_SIZE, this.renderer.capabilities.maxTextureSize))
-      .then(({ image, width, height }) => {
+      .then(({ image, width, height, flipY }) => {
         if (res.dead) return;
         res.aspect = width / height;
-        const tex = this.#texture(image);
+        const tex = this.#texture(image, flipY);
         // Cards in the deck show just the square (the same one the thumb is
         // cut to); a card that opens up shows the rest. Texture UVs run from
         // the bottom, crop rects from the top.
         const r = cropRect(res.aspect, res.photo.focus);
         res.crop = { u: r.x, v: 1 - r.y - r.h, w: r.w, h: r.h };
-        tex.offset.set(res.crop.u, res.crop.v);
-        tex.repeat.set(res.crop.w, res.crop.h);
+        if (flipY) {
+          tex.offset.set(res.crop.u, res.crop.v);
+          tex.repeat.set(res.crop.w, res.crop.h);
+        } else {
+          tex.offset.set(res.crop.u, 1 - res.crop.v);
+          tex.repeat.set(res.crop.w, -res.crop.h);
+        }
         res.fullTex = tex;
         this.renderer.initTexture(tex);
+        if (!flipY) release(tex);
         res.material.map = tex;
         res.material.needsUpdate = true;
         if (res.develop < 0) res.develop = 0;
@@ -696,18 +734,21 @@ export class PhotoReel {
    * one: it goes back to its slot, the ribbon moves along one place, and
    * its neighbour comes out from the same spot.
    */
-  stepPhoto(d) {
+  /** Full view: dir 1 is the → arrow (or a swipe left), -1 is ←. */
+  stepPhoto(dir) {
     const cur = this.focused;
     if (!cur || this.resources.length < 2) return false;
+    const d = dir * ARROW_ORDER; // places along photos.json
     const card = this.cards[mod(cur.j + d, this.cycle)];
     // The one being left carries on the way it was pushed (or, from a key
-    // or button, the way the reel is going) as it drops back into the
-    // ribbon, instead of springing back to the middle first.
+    // or button, the way the arrow points: → sends it off to the left) as
+    // it drops back into the ribbon, instead of springing back to the
+    // middle first.
     const w = this.#captionTarget(cur).width;
-    cur.swipeOut = d > 0 ? Math.min(cur.swipeX - w * 0.15, -w * 0.45) : Math.max(cur.swipeX + w * 0.15, w * 0.45);
+    cur.swipeOut = dir > 0 ? Math.min(cur.swipeX - w * 0.15, -w * 0.45) : Math.max(cur.swipeX + w * 0.15, w * 0.45);
     cur.swipeHeld = 0;
     this.scrollTarget += d;
-    this.open(card, { step: d });
+    this.open(card, { step: dir });
     return true;
   }
 
@@ -787,7 +828,7 @@ export class PhotoReel {
     const h = this.container.clientHeight || innerHeight;
     this.width = w;
     this.height = h;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.quality.maxPixelRatio));
     this.renderer.setSize(w, h, false);
 
     const aspect = w / h;
@@ -943,7 +984,10 @@ export class PhotoReel {
       this.#wheelSwipe(dx);
       return;
     }
-    const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    // Scrolling down (or swiping up on a trackpad) moves the cards near the
+    // front up the screen, as a page would: the ribbon runs backwards.
+    // Sideways, the top strand moves with the fingers.
+    const d = Math.abs(dx) > Math.abs(dy) ? dx : -dy;
     this.scrollTarget += clamp(d, -240, 240) * WHEEL_GAIN;
     this.#wake();
   }
@@ -1045,8 +1089,10 @@ export class PhotoReel {
         this.#reportSwipe(d.card.swipeX, true);
       }
     } else if (d.moved && !d.tilt) {
+      // The ribbon moves with the finger: up drags the front cards up, and
+      // left drags the top strand left.
       const gain = 6.5 / Math.min(this.width, this.height);
-      const delta = (Math.abs(dx) > Math.abs(dy) ? -dx : -dy) * gain;
+      const delta = (Math.abs(dx) > Math.abs(dy) ? -dx : dy) * gain;
       this.scrollTarget += delta;
       this.scroll += delta * 0.6; // follow the finger closely
       const now = performance.now();
@@ -1103,7 +1149,17 @@ export class PhotoReel {
       case 'ArrowLeft':
       case 'PageUp': {
         if (inList) return;
-        const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1;
+        // → and ← go through the photos the way the arrow buttons do; ↓ and
+        // ↑ move the ribbon the way scrolling down and up do.
+        let dir; // as an arrow: 1 = →
+        let d; // along the ribbon
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          dir = e.key === 'ArrowRight' ? 1 : -1;
+          d = dir * ARROW_ORDER;
+        } else {
+          d = e.key === 'ArrowUp' || e.key === 'PageUp' ? 1 : -1;
+          dir = d * ARROW_ORDER;
+        }
         e.preventDefault();
         // In full view the arrows step through photos; holding one down
         // pages along at a readable pace rather than a blur.
@@ -1111,7 +1167,7 @@ export class PhotoReel {
           const now = performance.now();
           if (e.repeat && now - this.lastKeyStep < 320) return;
           this.lastKeyStep = now;
-          this.stepPhoto(d);
+          this.stepPhoto(dir);
         } else {
           this.step(d);
         }
@@ -1151,8 +1207,46 @@ export class PhotoReel {
     this.last = now;
     this.time += dt;
     this.#update(dt);
+    this.#upload();
     this.renderer.render(this.scene, this.camera);
+    if (this.needsWarmUp) this.#warmUp();
   };
+
+  /**
+   * Draws, once, what opening a photo first shows: a shaped frame (not one
+   * of the instanced deck's) with its shadow, and the veil. Their shaders are
+   * compiled now, while the page loads, instead of stalling the frame a
+   * photo first opens on (by up to ~70 ms in Safari). Nothing shows: the
+   * frame is shrunk to nothing and the veil is clear. (After a normal
+   * render: three.js's shadow pass sees the lights only from the second
+   * render on, so a first-render warm-up would compile the wrong shaders.)
+   */
+  #warmUp() {
+    this.needsWarmUp = false;
+    const card = this.cards.find((c) => !c.shaped);
+    if (!card) return;
+    const s = this.#acquireShape(card);
+    s.group.scale.setScalar(1e-6);
+    const veil = this.veil.visible;
+    this.veil.visible = true;
+    this.renderer.render(this.scene, this.camera);
+    this.veil.visible = veil;
+    this.#releaseShape(card);
+  }
+
+  /** Uploads queued thumbnails, a few per frame, so loading never stalls one. */
+  #upload() {
+    const start = performance.now();
+    while (this.uploads.length) {
+      const res = this.uploads.shift();
+      // (Already drawn, and so uploaded, if its card came into view first.)
+      if (!res.dead && res.thumbTex) {
+        this.renderer.initTexture(res.thumbTex);
+        release(res.thumbTex);
+      }
+      if (performance.now() - start > UPLOAD_BUDGET) break;
+    }
+  }
 
   #update(dt) {
     const L = this.path.slots;

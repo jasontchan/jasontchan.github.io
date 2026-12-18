@@ -174,38 +174,110 @@ function redraw(img, sx, sy, sw, sh, w, h) {
   return c;
 }
 
+/*
+ * Photos given by URL are decoded in background workers, to raw RGBA pixels.
+ * Uploading an <img> to WebGL blocks the page while the browser decodes and
+ * converts it (30–140 ms a photo, in Safari), and Safari decodes even an
+ * ImageBitmap on the page's own thread; raw pixels upload in a few ms.
+ * They arrive top row first, so their textures flip in the UV transform
+ * instead of on upload: the loaders say which with `flipY` (true: let
+ * WebGL flip it, as usual). Anything else, or a browser without the worker
+ * (no OffscreenCanvas before Safari 16.4), takes the plain <img> path.
+ */
+let useWorkers = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
+
+/** For the benchmark: 'pixels' (the workers) or 'img'. */
+export function setDecodeMode(m) {
+  useWorkers = m === 'pixels' && typeof Worker === 'function';
+}
+export const decodeMode = () => (useWorkers ? 'pixels' : 'img');
+
+// A few workers, so one slow photo doesn't hold up the rest.
+let pool = null;
+let nextId = 0;
+const pending = new Map();
+
+function workers() {
+  if (pool) return pool;
+  pool = Array.from({ length: 3 }, () => {
+    const w = new Worker(new URL('./decode-worker.js', import.meta.url));
+    w.onmessage = ({ data }) => {
+      const job = pending.get(data.id);
+      if (!job) return;
+      pending.delete(data.id);
+      if (data.unsupported) useWorkers = false;
+      if (data.error) job.reject(new Error(data.error));
+      else job.resolve(data);
+    };
+    // The worker couldn't start, or crashed: use <img> from now on.
+    w.onerror = () => {
+      useWorkers = false;
+      for (const job of pending.values()) job.reject(new Error('decode worker failed'));
+      pending.clear();
+    };
+    return w;
+  });
+  return pool;
+}
+
+/** Decodes `src` (a URL) in a worker; throws to fall back to <img>. */
+async function viaWorker(src, kind, maxSize, focus) {
+  const id = ++nextId;
+  const pool = workers();
+  const d = await new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    pool[id % pool.length].postMessage({ id, src: new URL(src, location.href).href, kind, maxSize, focus });
+  });
+  // The reel makes a DataTexture of { data, width, height }.
+  return { image: { data: d.data, width: d.w, height: d.h }, width: d.width, height: d.height, flipY: false };
+}
+
 /**
  * Loads a photo cropped square (see cropRect), at most `maxSize` across.
- * Resolves to { image, width, height }: something WebGL can upload, plus the
- * size of the photo it was cut from.
+ * Resolves to { image, width, height, flipY }: something WebGL can upload,
+ * the size of the photo it was cut from, and whether to flip it on upload.
  */
 export async function loadSquare(src, maxSize, focus) {
+  if (useWorkers && typeof src === 'string') {
+    try {
+      return await viaWorker(src, 'square', maxSize, focus);
+    } catch {
+      // Fall through to the <img> path (which reports real load errors).
+    }
+  }
   const img = await decode(src);
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
 
   // Already square and small enough: upload as-is.
-  if (w === h && w <= maxSize && !(img instanceof ImageBitmap)) return { image: img, width: w, height: h };
+  if (w === h && w <= maxSize && !(img instanceof ImageBitmap)) return { image: img, width: w, height: h, flipY: true };
 
   const side = Math.min(w, h);
   const size = Math.min(maxSize, side);
   const r = cropRect(w / h, focus);
   const image = redraw(img, Math.round(r.x * w), Math.round(r.y * h), side, side, size, size);
-  return { image, width: w, height: h };
+  return { image, width: w, height: h, flipY: true };
 }
 
 /**
  * Loads a whole photo, scaled down so its long side is at most `maxSize`.
- * Resolves to { image, width, height } like loadSquare.
+ * Resolves to { image, width, height, flipY } like loadSquare.
  */
 export async function loadImage(src, maxSize) {
+  if (useWorkers && typeof src === 'string') {
+    try {
+      return await viaWorker(src, 'whole', maxSize);
+    } catch {
+      // Fall through to the <img> path.
+    }
+  }
   const img = await decode(src);
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
   const k = Math.min(1, maxSize / Math.max(w, h));
-  if (k === 1 && !(img instanceof ImageBitmap)) return { image: img, width: w, height: h };
+  if (k === 1 && !(img instanceof ImageBitmap)) return { image: img, width: w, height: h, flipY: true };
   const image = redraw(img, 0, 0, w, h, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
-  return { image, width: w, height: h };
+  return { image, width: w, height: h, flipY: true };
 }
 
 /* ------------------------------------------------------------------ */
